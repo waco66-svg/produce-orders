@@ -39,12 +39,18 @@ select,input[type=text]{width:100%;font:inherit;font-size:18px;padding:11px 12px
 .money{position:relative}
 .money span{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:18px}
 .money input{padding-left:26px;font-variant-numeric:tabular-nums}
+#storelist{list-style:none;margin:6px 0 0;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--card);max-height:264px;overflow-y:auto}
+#storelist li{padding:11px 10px;border-radius:6px;cursor:pointer;font-variant-numeric:tabular-nums}
+#storelist li.on,#storelist li:hover{background:var(--bg)}
+#storelist li.none{color:var(--muted);cursor:default}
 .hint{font-size:13px;color:var(--muted);margin:6px 0 0}
 </style>
 <section class="card" aria-label="Inputs">
 <div>
-<label for="store">Store</label>
-<select id="store"></select>
+<label for="storeq">Store</label>
+<input type="text" id="storeq" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type a store number or city" role="combobox" aria-controls="storelist" aria-expanded="false" aria-autocomplete="list">
+<ul id="storelist" role="listbox" hidden></ul>
+<p class="hint">Type a store number or a city, or tap the box to see every store.</p>
 </div>
 <div>
 <label for="sales">Estimated produce sales for the week</label>
@@ -103,14 +109,41 @@ tr.me td{font-weight:600;background:var(--bg)}
 const CFG=JSON.parse(document.getElementById('cfg').textContent);
 const STORES=CFG.stores;
 const $=i=>document.getElementById(i);
-const sel=$('store');
-STORES.forEach(s=>{const o=document.createElement('option');o.value=s.n;o.textContent='#'+s.n+'  '+(s.c?s.c:'');sel.appendChild(o)});
-sel.value='8';
+const q=$('storeq'),list=$('storelist');
+const label=s=>'#'+s.n+'  '+s.c;
+let cur=STORES.find(s=>s.n===8)||STORES[0],hits=[],at=0;
+q.value=label(cur);
+function match(t){
+  t=t.trim().toLowerCase().replace(/^#/,'');
+  if(!t)return STORES;
+  if(/^\d+$/.test(t)){const ex=STORES.filter(s=>String(s.n)===t);return ex.concat(STORES.filter(s=>String(s.n).startsWith(t)&&String(s.n)!==t))}
+  const w=t.split(/[\s,]+/).filter(Boolean);
+  return STORES.filter(s=>{const k=('#'+s.n+' '+s.c).toLowerCase();return w.every(x=>k.includes(x))});
+}
+function show(t){
+  hits=match(t);at=0;list.textContent='';
+  if(!hits.length){const li=document.createElement('li');li.className='none';li.textContent='No store matches. Try a store number or part of the city name.';list.appendChild(li)}
+  hits.forEach((s,i)=>{const li=document.createElement('li');li.setAttribute('role','option');li.textContent=label(s);if(!i)li.className='on';
+    li.addEventListener('pointerdown',e=>{e.preventDefault();pick(s)});list.appendChild(li)});
+  list.hidden=false;q.setAttribute('aria-expanded','true');
+}
+function hide(){list.hidden=true;q.setAttribute('aria-expanded','false')}
+function pick(s){cur=s;q.value=label(s);hide();draw();q.blur()}
+function mark(){[...list.children].forEach((li,i)=>li.classList.toggle('on',i===at));const li=list.children[at];if(li)li.scrollIntoView({block:'nearest'})}
+q.addEventListener('focus',()=>{q.select();show('')});
+q.addEventListener('input',()=>show(q.value));
+q.addEventListener('keydown',e=>{
+  if(e.key==='Enter'){e.preventDefault();if(hits[at])pick(hits[at])}
+  else if(e.key==='ArrowDown'&&hits.length){e.preventDefault();at=Math.min(at+1,hits.length-1);mark()}
+  else if(e.key==='ArrowUp'&&hits.length){e.preventDefault();at=Math.max(at-1,0);mark()}
+  else if(e.key==='Escape'){q.blur()}
+});
+q.addEventListener('blur',()=>{const t=q.value.trim();const m=t&&t!==label(cur)?match(t):[];if(m.length===1)cur=m[0];q.value=label(cur);hide();draw()});
 const f1=n=>n.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
 const f0=n=>'$'+Math.round(n).toLocaleString('en-US');
 function calc(sales,r){const vol=sales/r[0],h=vol+r[1];return{vol,fix:r[1],h,spmh:h?sales/h:0}}
 function draw(){
-  const s=STORES.find(x=>String(x.n)===sel.value);
+  const s=cur;
   const r=s&&s.p;
   const sales=parseFloat($('sales').value.replace(/[^0-9.]/g,''));
   const warn=$('warn');
@@ -128,7 +161,7 @@ function draw(){
     [f0(x),p?(p>0?'+':'')+p+'%':'Your estimate',f1(k.h),f0(k.spmh)].forEach(t=>{const td=document.createElement('td');td.textContent=t;tr.appendChild(td)});
     tb.appendChild(tr)});
 }
-['input','change'].forEach(e=>document.addEventListener(e,draw));
+['input','change'].forEach(e=>$('sales').addEventListener(e,draw));
 $('asof').textContent=CFG.asof;
 draw();
 </script>
