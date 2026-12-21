@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Produce hours calculator</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* layout: one narrow column, inputs on top, one result panel, what-if table below; phone first */
+:root{--bg:#f3f6f2;--card:#ffffff;--ink:#16241c;--muted:#5b6b61;--line:#d5ddd6;--accent:#1f7a45;--accent-ink:#ffffff;--warn:#9a5a00;--warn-bg:#fdf1dc;
+--display:"Archivo","Arial Narrow",Arial,sans-serif;--body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#111a15;--card:#1a2620;--ink:#e8f0ea;--muted:#9bada2;--line:#2e3d34;--accent:#5fc487;--accent-ink:#0c1a12;--warn:#f2c26b;--warn-bg:#3a2c12}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#111a15;--card:#1a2620;--ink:#e8f0ea;--muted:#9bada2;--line:#2e3d34;--accent:#5fc487;--accent-ink:#0c1a12;--warn:#f2c26b;--warn-bg:#3a2c12}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--body)}
+main{max-width:560px;margin:0 auto;padding:20px 16px 40px;display:flex;flex-direction:column;gap:16px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+h1{font:700 26px/1.15 var(--display);margin:0;text-wrap:balance}
+.sub{margin:4px 0 0;color:var(--muted);font-size:14px}
+</style>
+<header>
+<h1>Produce hours calculator</h1>
+<p class="sub">Type the sales you expect for the week to see the hours that store's produce department earns.</p>
+</header>
+
+<style>
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:14px}
+label,.lab{font-weight:600;font-size:14px;display:block;margin-bottom:6px}
+select,input[type=text]{width:100%;font:inherit;font-size:18px;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.money{position:relative}
+.money span{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:18px}
+.money input{padding-left:26px;font-variant-numeric:tabular-nums}
+.hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+</style>
+<section class="card" aria-label="Inputs">
+<div>
+<label for="store">Store</label>
+<select id="store"></select>
+</div>
+<div>
+<label for="sales">Estimated produce sales for the week</label>
+<div class="money"><span>$</span><input type="text" inputmode="decimal" id="sales" value="12,000" autocomplete="off"></div>
+<p class="hint">12,000 is an example amount. Type your own.</p>
+</div>
+</section>
+
+<style>
+.result{border-left:6px solid var(--accent)}
+.big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.big b{font:700 52px/1 var(--display);font-variant-numeric:tabular-nums}
+.big span{color:var(--muted)}
+.parts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0}
+.parts div{background:var(--bg);border-radius:8px;padding:10px}
+.parts dt{font-size:12px;color:var(--muted)}
+.parts dd{margin:2px 0 0;font:700 20px/1.2 var(--display);font-variant-numeric:tabular-nums}
+.how{font-size:13px;color:var(--muted);margin:0;font-variant-numeric:tabular-nums}
+.warn{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:14px;margin:0}
+[hidden]{display:none!important}
+</style>
+<section class="card result" aria-live="polite">
+<div class="big"><b id="hours"></b><span>projected hours for the week</span></div>
+<dl class="parts" id="parts">
+<div><dt>Volume hours</dt><dd id="vol"></dd></div>
+<div><dt>Fixed hours</dt><dd id="fix"></dd></div>
+<div><dt>Sales per man hour</dt><dd id="spmh"></dd></div>
+</dl>
+<p class="how" id="how"></p>
+<p class="warn" id="warn" hidden></p>
+</section>
+
+<style>
+h2{font:700 16px/1.2 var(--display);margin:0}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:8px 6px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{font-size:12px;color:var(--muted);font-weight:500}
+tr.me td{font-weight:600;background:var(--bg)}
+.foot{font-size:12px;color:var(--muted);margin:0}
+</style>
+<section class="card" id="ladderCard">
+<h2>If sales come in higher or lower</h2>
+<div class="scroll"><table>
+<thead><tr><th>Sales</th><th>Change</th><th>Hours</th><th>SPMH</th></tr></thead>
+<tbody id="ladder"></tbody>
+</table></div>
+</section>
+
+<p class="foot">Hours = sales ÷ the store's dollar volume per hour (DVH) + the store's fixed hours. DVH and fixed hours come from each store's labor scheduling master, read <span id="asof"></span>. Refreshed weekly.</p>
+</main>
+
+<script type="application/json" id="cfg">{"asof": "12/21/26", "stores": [{"n": 1, "c": "Perryton, TX", "p": [350.0, 31.5]}, {"n": 3, "c": "Friona, TX", "p": [350.0, 28.0]}, {"n": 4, "c": "Eunice, NM", "p": [325.0, 31.5]}, {"n": 6, "c": "Floydada, TX", "p": [335.0, 24.5]}, {"n": 7, "c": "Ruidoso, NM", "p": [295.0, 44.5]}, {"n": 8, "c": "Littlefield, TX", "p": [365.0, 42.0]}, {"n": 9, "c": "Plains, TX", "p": null}, {"n": 10, "c": "Dimmitt, TX", "p": [300.0, 35.0]}, {"n": 11, "c": "Abernathy, TX", "p": [500.0, 22.4]}, {"n": 12, "c": "Tuscola, TX", "p": [400.0, 32.0]}, {"n": 13, "c": "Antonito, CO", "p": [350.0, 29.4]}, {"n": 14, "c": "Jal, NM", "p": [345.0, 24.5]}, {"n": 15, "c": "Hobbs, NM", "p": [270.0, 70.0]}, {"n": 16, "c": "Hobbs, NM", "p": [271.0, 44.5]}, {"n": 17, "c": "Clovis, NM", "p": [330.0, 77.0]}, {"n": 18, "c": "Chama, NM", "p": [350.0, 29.4]}, {"n": 19, "c": "Ulysses, KS", "p": [375.0, 45.5]}, {"n": 20, "c": "Canadian, TX", "p": [312.0, 28.0]}, {"n": 21, "c": "Gallup, NM", "p": [352.0, 35.0]}, {"n": 22, "c": "Ganado, AZ", "p": [333.0, 38.5]}, {"n": 23, "c": "Gallup, NM", "p": [352.0, 35.0]}, {"n": 24, "c": "Window Rock, AZ", "p": [375.0, 42.0]}, {"n": 25, "c": "Del Norte, CO", "p": [400.0, 35.0]}, {"n": 26, "c": "Iowa Park, TX", "p": [375.0, 28.0]}, {"n": 27, "c": "Clarendon, TX", "p": [301.0, 35.0]}, {"n": 28, "c": "Borger, TX", "p": [325.0, 37.1]}, {"n": 29, "c": "Fritch, TX", "p": [400.0, 14.0]}, {"n": 31, "c": "Kermit, TX", "p": [300.0, 50.4]}, {"n": 32, "c": "Odessa, TX", "p": [322.0, 28.0]}, {"n": 33, "c": "Muleshoe, TX", "p": [325.0, 54.0]}, {"n": 34, "c": "Odessa, TX", "p": [367.0, 28.0]}, {"n": 35, "c": "Odessa, TX", "p": [300.0, 98.0]}, {"n": 36, "c": "Odessa, TX", "p": [300.0, 31.5]}, {"n": 37, "c": "Odessa, TX", "p": [306.0, 52.5]}, {"n": 38, "c": "San Angelo, TX", "p": [363.0, 42.0]}, {"n": 39, "c": "Denver City, TX", "p": [454.0, 42.0]}, {"n": 40, "c": "Seagraves, TX", "p": [400.0, 26.6]}, {"n": 43, "c": "Ft. Stockton, TX", "p": [285.0, 49.0]}, {"n": 45, "c": "Monahans, TX", "p": [244.0, 44.1]}, {"n": 47, "c": "Colorado City, TX", "p": [385.0, 25.2]}, {"n": 48, "c": "Hereford, TX", "p": [385.0, 58.1]}, {"n": 49, "c": "Tulia, TX", "p": [360.0, 28.0]}, {"n": 52, "c": "Taos, NM", "p": [253.0, 70.0]}, {"n": 53, "c": "Raton, NM", "p": [234.0, 56.0]}, {"n": 55, "c": "Alamogordo, NM", "p": [278.0, 220.5]}, {"n": 56, "c": "Belen, NM", "p": [375.0, 56.0]}, {"n": 57, "c": "Las Cruces, NM", "p": [412.0, 42.0]}, {"n": 58, "c": "Las Cruces, NM", "p": [400.0, 31.5]}, {"n": 59, "c": "Tularosa, NM", "p": [385.0, 52.5]}, {"n": 60, "c": "Angel Fire, NM", "p": [445.0, 70.0]}, {"n": 62, "c": "Hale Center, TX", "p": [345.0, 14.0]}, {"n": 64, "c": "Spearman, TX", "p": [350.0, 39.2]}, {"n": 65, "c": "Crosbyton, TX", "p": [900.0, 14.0]}, {"n": 67, "c": "Dumas, TX", "p": [345.0, 35.0]}, {"n": 68, "c": "El Paso, TX", "p": [398.0, 23.8]}, {"n": 69, "c": "El Paso, TX", "p": [412.0, 35.0]}, {"n": 70, "c": "El Paso, TX", "p": [410.0, 56.0]}, {"n": 71, "c": "El Paso, TX", "p": [440.0, 56.0]}, {"n": 72, "c": "El Paso, TX", "p": [430.0, 56.0]}, {"n": 73, "c": "El Paso, TX", "p": [365.0, 56.0]}, {"n": 74, "c": "El Paso, TX", "p": [345.0, 56.0]}, {"n": 76, "c": "El Paso, TX", "p": [377.0, 56.0]}, {"n": 77, "c": "Socorro, TX", "p": [355.0, 75.6]}, {"n": 80, "c": "El Paso, TX", "p": [362.0, 77.0]}, {"n": 81, "c": "Lubbock, TX", "p": [385.0, 77.0]}, {"n": 82, "c": "Lubbock, TX", "p": [360.0, 73.5]}, {"n": 83, "c": "El Paso, TX", "p": [386.0, 70.0]}, {"n": 85, "c": "Lubbock, TX", "p": [345.0, 63.0]}, {"n": 87, "c": "El Paso, TX", "p": [460.0, 56.0]}, {"n": 89, "c": "Santa Fe, NM", "p": [300.0, 101.5]}, {"n": 90, "c": "Anthony, TX", "p": [350.0, 51.1]}, {"n": 91, "c": "Las Vegas, NM", "p": [400.0, 35.0]}, {"n": 92, "c": "Las Vegas, NM", "p": [410.0, 38.5]}, {"n": 93, "c": "Espanola, NM", "p": [350.0, 36.4]}, {"n": 94, "c": "Tucumcari, NM", "p": [333.0, 49.0]}, {"n": 96, "c": "El Paso, TX", "p": [425.0, 49.0]}, {"n": 97, "c": "El Paso, TX", "p": [468.0, 56.0]}, {"n": 98, "c": "Albuquerque, NM", "p": [400.0, 49.0]}, {"n": 99, "c": "Albuquerque, NM", "p": [320.0, 49.0]}, {"n": 102, "c": "Bandera, TX", "p": [370.0, 56.0]}, {"n": 103, "c": "Weimar, TX", "p": [365.0, 21.0]}, {"n": 104, "c": "Ozona, TX", "p": [405.0, 35.0]}, {"n": 105, "c": "Needville, TX", "p": [340.0, 24.5]}, {"n": 106, "c": "George West, TX", "p": [410.0, 28.0]}, {"n": 108, "c": "Canyon Lake, TX", "p": [400.0, 28.0]}, {"n": 109, "c": "Westcliffe, CO", "p": [365.0, 35.0]}, {"n": 110, "c": "Orange Grove, TX", "p": [375.0, 23.8]}, {"n": 111, "c": "Hebbronville, TX", "p": [365.0, 24.5]}, {"n": 112, "c": "Three Rivers, TX", "p": [420.0, 24.5]}, {"n": 113, "c": "Palacios, TX", "p": [350.0, 28.0]}, {"n": 115, "c": "East Bernard, TX", "p": [300.0, 21.0]}, {"n": 116, "c": "Port Aransas, TX", "p": [425.0, 42.0]}, {"n": 117, "c": "Denver, CO", "p": [349.0, 93.8]}, {"n": 118, "c": "Denver, CO", "p": [365.0, 84.7]}, {"n": 119, "c": "Sonora, TX", "p": [435.0, 24.5]}, {"n": 120, "c": "Rocksprings, TX", "p": [335.0, 21.0]}, {"n": 121, "c": "Hico, TX", "p": [402.0, 30.8]}, {"n": 122, "c": "Aurora, CO", "p": [327.0, 104.3]}, {"n": 123, "c": "Devine, TX", "p": [375.0, 31.5]}, {"n": 124, "c": "Big Lake, TX", "p": [420.0, 30.8]}, {"n": 127, "c": "Somerset, TX", "p": [400.0, 28.0]}, {"n": 128, "c": "Greeley, CO", "p": [320.0, 105.0]}, {"n": 129, "c": "Brady, TX", "p": [330.0, 35.0]}, {"n": 130, "c": "San Saba, TX", "p": [303.0, 31.5]}, {"n": 131, "c": "Sundown, TX", "p": [5000.0, 8.5]}, {"n": 133, "c": "Junction, TX", "p": [345.0, 35.0]}, {"n": 134, "c": "Eden, TX", "p": [300.0, 18.0]}, {"n": 135, "c": "Eldorado, TX", "p": [235.0, 12.6]}, {"n": 136, "c": "Blanco, TX", "p": [350.0, 29.4]}, {"n": 137, "c": "Johnson City, TX", "p": [355.0, 42.0]}, {"n": 138, "c": "Mason, TX", "p": [340.0, 23.8]}, {"n": 139, "c": "Llano, TX", "p": [375.0, 35.0]}, {"n": 140, "c": "Menard, TX", "p": [325.0, 28.0]}, {"n": 141, "c": "Canyon Lake, TX", "p": [435.0, 28.0]}, {"n": 142, "c": "Brackettville, TX", "p": [335.0, 24.5]}, {"n": 145, "c": "Cotulla, TX", "p": [375.0, 42.0]}, {"n": 146, "c": "Iraan, TX", "p": [350.0, 14.0]}, {"n": 147, "c": "San Diego, TX", "p": [300.0, 28.0]}, {"n": 148, "c": "Dilley, TX", "p": [489.0, 15.0]}, {"n": 150, "c": "Freer, TX", "p": [278.0, 24.5]}, {"n": 151, "c": "Poteet, TX", "p": [425.0, 26.0]}, {"n": 152, "c": "Laredo, TX", "p": [375.0, 32.9]}, {"n": 153, "c": "Nixon, TX", "p": [300.0, 31.5]}, {"n": 154, "c": "McCamey, TX", "p": [352.0, 21.0]}, {"n": 155, "c": "Zapata, TX", "p": [375.0, 21.7]}, {"n": 156, "c": "Goliad, TX", "p": [350.0, 32.2]}, {"n": 157, "c": "Yorktown, TX", "p": [350.0, 21.0]}, {"n": 158, "c": "Cross Plains, TX", "p": [460.0, 21.0]}, {"n": 159, "c": "Comfort, TX", "p": [335.0, 28.0]}, {"n": 160, "c": "Decatur, TX", "p": [379.0, 38.5]}, {"n": 161, "c": "Lago Vista, TX", "p": [445.0, 42.0]}, {"n": 163, "c": "Bridgeport, TX", "p": [385.0, 24.5]}, {"n": 165, "c": "Boyd, TX", "p": [350.0, 28.0]}, {"n": 166, "c": "Jacksboro, TX", "p": [378.0, 28.0]}, {"n": 167, "c": "Chico, TX", "p": [300.0, 17.0]}, {"n": 168, "c": "Alvord, TX", "p": [400.0, 14.0]}, {"n": 169, "c": "Gainesville, TX", "p": [390.0, 28.0]}, {"n": 171, "c": "Seminole, TX", "p": [245.0, 63.0]}, {"n": 172, "c": "Andrews, TX", "p": [409.0, 42.0]}, {"n": 173, "c": "Big Spring, TX", "p": [335.0, 28.0]}, {"n": 174, "c": "Midland, TX", "p": [330.0, 28.0]}, {"n": 175, "c": "Crane, TX", "p": [298.0, 28.0]}, {"n": 176, "c": "Van Horn, TX", "p": [300.0, 34.0]}, {"n": 177, "c": "Fort Davis, TX", "p": [350.0, 21.0]}, {"n": 178, "c": "Alpine, TX", "p": [370.0, 56.0]}, {"n": 179, "c": "Marfa, TX", "p": [375.0, 28.0]}, {"n": 181, "c": "Presidio, TX", "p": [330.0, 42.0]}]}</script>
+<script>
+const CFG=JSON.parse(document.getElementById('cfg').textContent);
+const STORES=CFG.stores;
+const $=i=>document.getElementById(i);
+const sel=$('store');
+STORES.forEach(s=>{const o=document.createElement('option');o.value=s.n;o.textContent='#'+s.n+'  '+(s.c?s.c:'');sel.appendChild(o)});
+sel.value='8';
+const f1=n=>n.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
+const f0=n=>'$'+Math.round(n).toLocaleString('en-US');
+function calc(sales,r){const vol=sales/r[0],h=vol+r[1];return{vol,fix:r[1],h,spmh:h?sales/h:0}}
+function draw(){
+  const s=STORES.find(x=>String(x.n)===sel.value);
+  const r=s&&s.p;
+  const sales=parseFloat($('sales').value.replace(/[^0-9.]/g,''));
+  const warn=$('warn');
+  const blank=m=>{$('hours').textContent='–';$('parts').hidden=true;$('how').textContent='';$('ladderCard').hidden=true;warn.hidden=false;warn.textContent=m};
+  if(!r)return blank('Store #'+s.n+' '+s.c+' has no labor master yet, so there is no DVH or fixed hours to use. Ask Matthew for this store.');
+  if(!(sales>0))return blank('Type the estimated sales for the week, for example 12,000.');
+  warn.hidden=true;$('parts').hidden=false;$('ladderCard').hidden=false;
+  const c=calc(sales,r);
+  $('hours').textContent=f1(c.h);
+  $('vol').textContent=f1(c.vol);$('fix').textContent=f1(c.fix);$('spmh').textContent=f0(c.spmh);
+  $('how').textContent=f0(sales)+' ÷ '+r[0].toLocaleString('en-US')+' DVH = '+f1(c.vol)+' volume hours, plus '+f1(c.fix)+' fixed hours.';
+  const tb=$('ladder');tb.textContent='';
+  [-20,-10,0,10,20].forEach(p=>{const x=sales*(1+p/100),k=calc(x,r),tr=document.createElement('tr');
+    if(!p)tr.className='me';
+    [f0(x),p?(p>0?'+':'')+p+'%':'Your estimate',f1(k.h),f0(k.spmh)].forEach(t=>{const td=document.createElement('td');td.textContent=t;tr.appendChild(td)});
+    tb.appendChild(tr)});
+}
+['input','change'].forEach(e=>document.addEventListener(e,draw));
+$('asof').textContent=CFG.asof;
+draw();
+</script>
+</body>
+</html>

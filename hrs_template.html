@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Produce hours calculator</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* layout: one narrow column, inputs on top, one result panel, what-if table below; phone first */
+:root{--bg:#f3f6f2;--card:#ffffff;--ink:#16241c;--muted:#5b6b61;--line:#d5ddd6;--accent:#1f7a45;--accent-ink:#ffffff;--warn:#9a5a00;--warn-bg:#fdf1dc;
+--display:"Archivo","Arial Narrow",Arial,sans-serif;--body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#111a15;--card:#1a2620;--ink:#e8f0ea;--muted:#9bada2;--line:#2e3d34;--accent:#5fc487;--accent-ink:#0c1a12;--warn:#f2c26b;--warn-bg:#3a2c12}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#111a15;--card:#1a2620;--ink:#e8f0ea;--muted:#9bada2;--line:#2e3d34;--accent:#5fc487;--accent-ink:#0c1a12;--warn:#f2c26b;--warn-bg:#3a2c12}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--body)}
+main{max-width:560px;margin:0 auto;padding:20px 16px 40px;display:flex;flex-direction:column;gap:16px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+h1{font:700 26px/1.15 var(--display);margin:0;text-wrap:balance}
+.sub{margin:4px 0 0;color:var(--muted);font-size:14px}
+</style>
+<header>
+<h1>Produce hours calculator</h1>
+<p class="sub">Type the sales you expect for the week to see the hours that store's produce department earns.</p>
+</header>
+
+<style>
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:14px}
+label,.lab{font-weight:600;font-size:14px;display:block;margin-bottom:6px}
+select,input[type=text]{width:100%;font:inherit;font-size:18px;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.money{position:relative}
+.money span{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:18px}
+.money input{padding-left:26px;font-variant-numeric:tabular-nums}
+.hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+</style>
+<section class="card" aria-label="Inputs">
+<div>
+<label for="store">Store</label>
+<select id="store"></select>
+</div>
+<div>
+<label for="sales">Estimated produce sales for the week</label>
+<div class="money"><span>$</span><input type="text" inputmode="decimal" id="sales" value="12,000" autocomplete="off"></div>
+<p class="hint">12,000 is an example amount. Type your own.</p>
+</div>
+</section>
+
+<style>
+.result{border-left:6px solid var(--accent)}
+.big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.big b{font:700 52px/1 var(--display);font-variant-numeric:tabular-nums}
+.big span{color:var(--muted)}
+.parts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0}
+.parts div{background:var(--bg);border-radius:8px;padding:10px}
+.parts dt{font-size:12px;color:var(--muted)}
+.parts dd{margin:2px 0 0;font:700 20px/1.2 var(--display);font-variant-numeric:tabular-nums}
+.how{font-size:13px;color:var(--muted);margin:0;font-variant-numeric:tabular-nums}
+.warn{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:14px;margin:0}
+[hidden]{display:none!important}
+</style>
+<section class="card result" aria-live="polite">
+<div class="big"><b id="hours"></b><span>projected hours for the week</span></div>
+<dl class="parts" id="parts">
+<div><dt>Volume hours</dt><dd id="vol"></dd></div>
+<div><dt>Fixed hours</dt><dd id="fix"></dd></div>
+<div><dt>Sales per man hour</dt><dd id="spmh"></dd></div>
+</dl>
+<p class="how" id="how"></p>
+<p class="warn" id="warn" hidden></p>
+</section>
+
+<style>
+h2{font:700 16px/1.2 var(--display);margin:0}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:8px 6px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{font-size:12px;color:var(--muted);font-weight:500}
+tr.me td{font-weight:600;background:var(--bg)}
+.foot{font-size:12px;color:var(--muted);margin:0}
+</style>
+<section class="card" id="ladderCard">
+<h2>If sales come in higher or lower</h2>
+<div class="scroll"><table>
+<thead><tr><th>Sales</th><th>Change</th><th>Hours</th><th>SPMH</th></tr></thead>
+<tbody id="ladder"></tbody>
+</table></div>
+</section>
+
+<p class="foot">Hours = sales ÷ the store's dollar volume per hour (DVH) + the store's fixed hours. DVH and fixed hours come from each store's labor scheduling master, read <span id="asof"></span>. Refreshed weekly.</p>
+</main>
+
+<script type="application/json" id="cfg">__CFG__</script>
+<script>
+const CFG=JSON.parse(document.getElementById('cfg').textContent);
+const STORES=CFG.stores;
+const $=i=>document.getElementById(i);
+const sel=$('store');
+STORES.forEach(s=>{const o=document.createElement('option');o.value=s.n;o.textContent='#'+s.n+'  '+(s.c?s.c:'');sel.appendChild(o)});
+sel.value='8';
+const f1=n=>n.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
+const f0=n=>'$'+Math.round(n).toLocaleString('en-US');
+function calc(sales,r){const vol=sales/r[0],h=vol+r[1];return{vol,fix:r[1],h,spmh:h?sales/h:0}}
+function draw(){
+  const s=STORES.find(x=>String(x.n)===sel.value);
+  const r=s&&s.p;
+  const sales=parseFloat($('sales').value.replace(/[^0-9.]/g,''));
+  const warn=$('warn');
+  const blank=m=>{$('hours').textContent='–';$('parts').hidden=true;$('how').textContent='';$('ladderCard').hidden=true;warn.hidden=false;warn.textContent=m};
+  if(!r)return blank('Store #'+s.n+' '+s.c+' has no labor master yet, so there is no DVH or fixed hours to use. Ask Matthew for this store.');
+  if(!(sales>0))return blank('Type the estimated sales for the week, for example 12,000.');
+  warn.hidden=true;$('parts').hidden=false;$('ladderCard').hidden=false;
+  const c=calc(sales,r);
+  $('hours').textContent=f1(c.h);
+  $('vol').textContent=f1(c.vol);$('fix').textContent=f1(c.fix);$('spmh').textContent=f0(c.spmh);
+  $('how').textContent=f0(sales)+' ÷ '+r[0].toLocaleString('en-US')+' DVH = '+f1(c.vol)+' volume hours, plus '+f1(c.fix)+' fixed hours.';
+  const tb=$('ladder');tb.textContent='';
+  [-20,-10,0,10,20].forEach(p=>{const x=sales*(1+p/100),k=calc(x,r),tr=document.createElement('tr');
+    if(!p)tr.className='me';
+    [f0(x),p?(p>0?'+':'')+p+'%':'Your estimate',f1(k.h),f0(k.spmh)].forEach(t=>{const td=document.createElement('td');td.textContent=t;tr.appendChild(td)});
+    tb.appendChild(tr)});
+}
+['input','change'].forEach(e=>document.addEventListener(e,draw));
+$('asof').textContent=CFG.asof;
+draw();
+</script>
+</body>
+</html>
